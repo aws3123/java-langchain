@@ -8,6 +8,10 @@ uv run uvicorn app.main:app --reload
 uv run pytest
 uv run python tools/run_graph.py --task demo
 uv run python mq/consumer.py --interval 1.0
+# 指定后端（默认 inmemory）
+MQ_BACKEND=inmemory uv run python mq/consumer.py --interval 1.0
+MQ_BACKEND=kafka uv run python mq/consumer.py --interval 1.0
+MQ_BACKEND=rabbitmq uv run python mq/consumer.py --interval 1.0
 ```
 
 ## API 路径
@@ -29,6 +33,13 @@ uv run python mq/consumer.py --interval 1.0
 6. `report` → `summarize`
 
 每个节点执行都会通过 `LogService` 写入 `NodeLog`，并由 telemetry hook 记录成功/失败事件。
+
+## Stage B 消息后端（可切换）
+- `MQ_BACKEND=inmemory`（默认）：本地开发/测试使用内存队列。
+- `MQ_BACKEND=kafka`：使用 Kafka producer/consumer。
+- `MQ_BACKEND=rabbitmq`：使用 RabbitMQ producer/consumer。
+
+`/ai/review/async` 路由入口保持不变，仍通过 `producer.send(...)` 入队。
 
 ## Stage E 状态语义（异步闭环 + 人工复核）
 - `TaskStatus.SUCCEEDED`：流程完成，无需人工介入。
@@ -57,8 +68,20 @@ uv run python mq/consumer.py --interval 1.0
 - `test_coverage_checker`
 - `config_change_checker`
 
+## 部署（Stage E）
+```bash
+# 构建并启动（默认 inmemory）
+docker compose -f docker-compose.yml up --build
+
+# 切换后端示例
+MQ_BACKEND=kafka docker compose -f docker-compose.yml up --build
+MQ_BACKEND=rabbitmq docker compose -f docker-compose.yml up --build
+```
+
 ## 推荐测试命令
 ```bash
+uv run pytest tests/mq/test_bus.py tests/mq/test_producer.py tests/mq/test_consumer.py -q
+uv run pytest tests/telemetry/test_logging_hook.py -q
 uv run pytest tests/graph/test_nodes.py tests/graph/test_runner.py tests/graph/test_pipeline.py -q
 uv run pytest tests/tools/test_registry.py tests/services/test_log_service.py -q
 uv run pytest tests/app/test_review_routes.py -q
