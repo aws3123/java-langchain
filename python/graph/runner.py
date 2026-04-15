@@ -116,7 +116,7 @@ class GraphRunner:
             recommendations=[
                 Recommendation(title="summary", detail=state.get("summary", "No summary"))
             ],
-            reportUrl=f"https://reports.local/{state['task_id']}.json",
+            reportUrl=f"reports/{state['task_id']}.json",
             needHumanReview=need_human_review,
             ragStatus=state.get("rag_status", RAGStatus.NORMAL),
             tier=state.get("tier", Tier.LLM_ENHANCED),

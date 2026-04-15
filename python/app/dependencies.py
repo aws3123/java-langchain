@@ -15,8 +15,11 @@ from graph.nodes import (
 )
 from graph.runner import GraphRunner
 from repositories.log_repository import InMemoryLogRepository
+from repositories.log_repository_sql import SQLLogRepository
 from repositories.result_repository import InMemoryResultRepository
+from repositories.result_repository_sql import SQLResultRepository
 from repositories.task_repository import InMemoryTaskRepository
+from repositories.task_repository_sql import SQLTaskRepository
 from services.ai_service import AIService
 from services.log_service import LogService
 from services.result_service import ResultService
@@ -31,32 +34,35 @@ def get_settings() -> AppSettings:
 
 
 _repo_lock = RLock()
-_task_repo: InMemoryTaskRepository | None = None
-_result_repo: InMemoryResultRepository | None = None
-_log_repo: InMemoryLogRepository | None = None
+_task_repo: InMemoryTaskRepository | SQLTaskRepository | None = None
+_result_repo: InMemoryResultRepository | SQLResultRepository | None = None
+_log_repo: InMemoryLogRepository | SQLLogRepository | None = None
 
 
-def _get_task_repo() -> InMemoryTaskRepository:
+def _get_task_repo() -> InMemoryTaskRepository | SQLTaskRepository:
     global _task_repo
     with _repo_lock:
         if _task_repo is None:
-            _task_repo = InMemoryTaskRepository()
+            settings = get_settings()
+            _task_repo = SQLTaskRepository() if settings.persistence_backend == "sql" else InMemoryTaskRepository()
         return _task_repo
 
 
-def _get_result_repo() -> InMemoryResultRepository:
+def _get_result_repo() -> InMemoryResultRepository | SQLResultRepository:
     global _result_repo
     with _repo_lock:
         if _result_repo is None:
-            _result_repo = InMemoryResultRepository()
+            settings = get_settings()
+            _result_repo = SQLResultRepository() if settings.persistence_backend == "sql" else InMemoryResultRepository()
         return _result_repo
 
 
-def _get_log_repo() -> InMemoryLogRepository:
+def _get_log_repo() -> InMemoryLogRepository | SQLLogRepository:
     global _log_repo
     with _repo_lock:
         if _log_repo is None:
-            _log_repo = InMemoryLogRepository()
+            settings = get_settings()
+            _log_repo = SQLLogRepository() if settings.persistence_backend == "sql" else InMemoryLogRepository()
         return _log_repo
 
 
