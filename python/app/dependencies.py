@@ -21,7 +21,7 @@ from services.ai_service import AIService
 from services.log_service import LogService
 from services.result_service import ResultService
 from services.task_service import TaskService
-from telemetry.hooks import NoOpTelemetry, TelemetryHook
+from telemetry.hooks import LoggingTelemetryHook, NoOpTelemetry, TelemetryHook
 from tools.registry import ToolRegistry, build_default_registry
 
 
@@ -98,10 +98,17 @@ def _build_graph_runner(
     return builder.build()
 
 
+def _resolve_telemetry(settings: AppSettings) -> TelemetryHook:
+    if settings.telemetry_backend == "noop":
+        return NoOpTelemetry()
+    return LoggingTelemetryHook()
+
+
 def get_ai_service() -> AIService:
+    settings = get_settings()
     task_service = get_task_service()
     result_service = get_result_service()
-    telemetry = NoOpTelemetry()
+    telemetry = _resolve_telemetry(settings)
     log_service = _create_log_service(telemetry=telemetry)
     runner = _build_graph_runner(
         task_service=task_service,
