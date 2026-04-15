@@ -30,3 +30,9 @@ class RAGStatus(str, Enum):
 
     NORMAL = "NORMAL"
     DEGRADED = "DEGRADED"
+
+
+class HandoffDecision(str, Enum):
+    APPROVED = "APPROVED"
+    REJECTED = "REJECTED"
+    CHANGES_REQUESTED = "CHANGES_REQUESTED"

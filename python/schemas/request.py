@@ -5,7 +5,7 @@ from typing import Optional, List, Dict
 
 from pydantic import BaseModel, Field
 
-from .enums import ReviewMode
+from .enums import HandoffDecision, ReviewMode
 
 
 class ReviewFileChange(BaseModel):
@@ -29,3 +29,9 @@ class ReviewRequest(BaseModel):
         "populate_by_name": True,
         "arbitrary_types_allowed": False,
     }
+
+
+class HandoffRequest(BaseModel):
+    decision: HandoffDecision
+    operator: str
+    comment: Optional[str] = None

@@ -105,16 +105,19 @@ class GraphRunner:
         else:
             risk_score = int(round(risk_score))
 
+        need_human_review = bool(state.get("need_human_review", False))
+        task_status = TaskStatus.NEED_REVIEW if need_human_review else TaskStatus.SUCCEEDED
+
         return ReviewResult(
             taskId=state["task_id"],
-            status=TaskStatus.SUCCEEDED,
+            status=task_status,
             riskScore=risk_score,
             riskBreakdown=breakdown_models,
             recommendations=[
                 Recommendation(title="summary", detail=state.get("summary", "No summary"))
             ],
             reportUrl=f"https://reports.local/{state['task_id']}.json",
-            needHumanReview=bool(state.get("need_human_review", False)),
+            needHumanReview=need_human_review,
             ragStatus=state.get("rag_status", RAGStatus.NORMAL),
             tier=state.get("tier", Tier.LLM_ENHANCED),
             traceId=request.traceId or f"trace-{state['task_id']}",
