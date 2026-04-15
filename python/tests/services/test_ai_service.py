@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from unittest.mock import Mock
+
 from repositories.result_repository import InMemoryResultRepository
 from repositories.task_repository import InMemoryTaskRepository
 from schemas.enums import ReviewMode, TaskStatus
@@ -51,3 +53,24 @@ def test_run_sync_persists_task_and_result():
     assert stored_task.status == TaskStatus.SUCCEEDED
     stored_result = result_service.get(result.taskId)
     assert stored_result is not None
+
+
+def test_process_task_need_review_marks_need_review_state():
+    task_repo = InMemoryTaskRepository()
+    result_repo = InMemoryResultRepository()
+    task_service = TaskService(task_repo)
+    result_service = ResultService(result_repo)
+
+    request = build_request()
+    task_service.enqueue(request)
+
+    runner_result = build_runner_result(request).model_copy(update={"status": TaskStatus.NEED_REVIEW})
+    runner = Mock(return_value=runner_result)
+    ai_service = AIService(task_service, result_service, runner)
+
+    result = ai_service.process_task(str(request.taskId), request)
+
+    assert result.status == TaskStatus.NEED_REVIEW
+    stored_task = task_service.get(str(request.taskId))
+    assert stored_task is not None
+    assert stored_task.status == TaskStatus.NEED_REVIEW

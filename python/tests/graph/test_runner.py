@@ -10,7 +10,7 @@ from graph.builder import GraphBuilder
 from graph.runner import GraphRunner
 from graph.state import GraphState, NodeContext
 from repositories.log_repository import InMemoryLogRepository
-from schemas.enums import ReviewMode
+from schemas.enums import ReviewMode, TaskStatus
 from schemas.request import ReviewRequest
 from services.log_service import LogService
 from telemetry.hooks import TelemetryHook
@@ -56,3 +56,21 @@ def test_builder_requires_nodes():
     builder = GraphBuilder(registry, log_service, telemetry)
     with pytest.raises(ValueError):
         builder.build()
+
+
+def test_runner_maps_need_human_review_to_need_review_status():
+    registry = ToolRegistry()
+    telemetry = Mock(spec=TelemetryHook)
+    log_service = LogService(InMemoryLogRepository(), telemetry=telemetry)
+    builder = GraphBuilder(registry=registry, log_service=log_service, telemetry=telemetry)
+
+    def risk_node(state: GraphState, ctx: NodeContext) -> GraphState:
+        state["need_human_review"] = True
+        state["summary"] = "risk detected"
+        return state
+
+    runner = builder.add_node("risk", risk_node).build()
+    result = runner.run(dummy_request())
+
+    assert result.status == TaskStatus.NEED_REVIEW
+    assert result.needHumanReview is True

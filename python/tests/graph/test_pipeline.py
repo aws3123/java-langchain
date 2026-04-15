@@ -52,7 +52,8 @@ def test_pipeline_returns_structured_result_and_logs_all_nodes():
     request = make_request()
     result = runner.run(request)
 
-    assert result.status == TaskStatus.SUCCEEDED
+    assert result.status == TaskStatus.NEED_REVIEW
+    assert result.needHumanReview is True
     assert 0 <= result.riskScore <= 100
     assert len(result.riskBreakdown) == 3
     assert len(result.recommendations) >= 1
