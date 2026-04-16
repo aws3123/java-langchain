@@ -28,6 +28,11 @@ public class ReviewTask {
     private String priority;
     private String traceId;
 
+    private String handoffDecision;
+    private String handoffOperator;
+    private String handoffComment;
+    private Instant handoffHandledAt;
+
     private Instant createdAt;
     private Instant updatedAt;
 
@@ -123,6 +128,38 @@ public class ReviewTask {
 
     public void setTraceId(String traceId) {
         this.traceId = traceId;
+    }
+
+    public String getHandoffDecision() {
+        return handoffDecision;
+    }
+
+    public void setHandoffDecision(String handoffDecision) {
+        this.handoffDecision = handoffDecision;
+    }
+
+    public String getHandoffOperator() {
+        return handoffOperator;
+    }
+
+    public void setHandoffOperator(String handoffOperator) {
+        this.handoffOperator = handoffOperator;
+    }
+
+    public String getHandoffComment() {
+        return handoffComment;
+    }
+
+    public void setHandoffComment(String handoffComment) {
+        this.handoffComment = handoffComment;
+    }
+
+    public Instant getHandoffHandledAt() {
+        return handoffHandledAt;
+    }
+
+    public void setHandoffHandledAt(Instant handoffHandledAt) {
+        this.handoffHandledAt = handoffHandledAt;
     }
 
     public Instant getCreatedAt() {
