@@ -35,11 +35,16 @@ MQ_BACKEND=rabbitmq uv run python mq/consumer.py --interval 1.0
 每个节点执行都会通过 `LogService` 写入 `NodeLog`，并由 telemetry hook 记录成功/失败事件。
 
 ## Stage B 消息后端（可切换）
-- `MQ_BACKEND=inmemory`（默认）：本地开发/测试使用内存队列。
+- `MQ_BACKEND=inmemory`：本地开发/测试使用内存队列。
 - `MQ_BACKEND=kafka`：使用 Kafka producer/consumer。
 - `MQ_BACKEND=rabbitmq`：使用 RabbitMQ producer/consumer。
 
 `/ai/review/async` 路由入口保持不变，仍通过 `producer.send(...)` 入队。
+
+## Stage C 数据访问（默认真实后端）
+- 默认使用真实后端：MySQL（任务/结果/日志）、Redis（任务状态缓存）、MinIO（报告对象）、pgvector（事故检索）。
+- 如需回退本地模拟，可显式设置 `PERSISTENCE_BACKEND=inmemory`。
+- 向量检索默认 `VECTOR_BACKEND=pgvector`。
 
 ## Stage E 状态语义（异步闭环 + 人工复核）
 - `TaskStatus.SUCCEEDED`：流程完成，无需人工介入。
@@ -68,7 +73,7 @@ MQ_BACKEND=rabbitmq uv run python mq/consumer.py --interval 1.0
 - `test_coverage_checker`
 - `config_change_checker`
 
-## 部署（Stage E）
+## 部署（Stage C + E）
 ```bash
 # 构建并启动（默认 inmemory）
 docker compose -f docker-compose.yml up --build
@@ -80,6 +85,7 @@ MQ_BACKEND=rabbitmq docker compose -f docker-compose.yml up --build
 
 ## 推荐测试命令
 ```bash
+uv run pytest tests/repositories/test_sql_repositories.py tests/services/test_stage_c_result_storage.py tests/tools/test_incident_search_pgvector.py -q
 uv run pytest tests/mq/test_bus.py tests/mq/test_producer.py tests/mq/test_consumer.py -q
 uv run pytest tests/telemetry/test_logging_hook.py -q
 uv run pytest tests/graph/test_nodes.py tests/graph/test_runner.py tests/graph/test_pipeline.py -q
