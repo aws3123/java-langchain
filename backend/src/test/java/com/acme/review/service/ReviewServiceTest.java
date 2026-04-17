@@ -8,16 +8,19 @@ import com.acme.review.dto.ReviewCallbackRequest;
 import com.acme.review.dto.ReviewMode;
 import com.acme.review.dto.ReviewSyncRequest;
 import com.acme.review.dto.ReviewSyncResponse;
+import com.acme.review.dto.ReviewTaskMessage;
 import com.acme.review.dto.TaskDetailResponse;
 import com.acme.review.entity.ReviewResult;
 import com.acme.review.entity.ReviewTask;
 import com.acme.review.entity.ReviewTaskStatus;
+import com.acme.review.exception.AsyncDispatchException;
 import com.acme.review.exception.PythonServiceException;
 import com.acme.review.repository.ReviewResultRepository;
 import com.acme.review.repository.ReviewTaskRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.cloud.stream.function.StreamBridge;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.web.reactive.function.client.ClientResponse;
@@ -31,6 +34,8 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.atLeast;
+import static org.mockito.Mockito.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -41,6 +46,7 @@ class ReviewServiceTest {
     private StubExchangeFunction exchangeFunction;
     private ReviewTaskRepository reviewTaskRepository;
     private ReviewResultRepository reviewResultRepository;
+    private StreamBridge streamBridge;
 
     @BeforeEach
     void setUp() {
@@ -54,10 +60,11 @@ class ReviewServiceTest {
 
         reviewTaskRepository = mock(ReviewTaskRepository.class);
         reviewResultRepository = mock(ReviewResultRepository.class);
+        streamBridge = mock(StreamBridge.class);
         when(reviewTaskRepository.save(any(ReviewTask.class))).thenAnswer(invocation -> invocation.getArgument(0));
         when(reviewResultRepository.save(any(ReviewResult.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
-        reviewService = new ReviewService(client, properties, reviewTaskRepository, reviewResultRepository);
+        reviewService = new ReviewService(client, properties, reviewTaskRepository, reviewResultRepository, streamBridge);
     }
 
     @Test
@@ -110,7 +117,9 @@ class ReviewServiceTest {
     }
 
     @Test
-    void shouldCreateQueuedTaskWhenRunAsync() {
+    void shouldQueueTaskWhenPublishSucceeds() {
+        when(streamBridge.send(eq("reviewTask-out-0"), any(ReviewTaskMessage.class))).thenReturn(true);
+
         ReviewAsyncResponse response = reviewService.runAsyncReview(sampleRequest(ReviewMode.ASYNC));
 
         assertThat(response.getTaskId()).isNotBlank();
@@ -119,6 +128,40 @@ class ReviewServiceTest {
         ArgumentCaptor<ReviewTask> taskCaptor = ArgumentCaptor.forClass(ReviewTask.class);
         verify(reviewTaskRepository).save(taskCaptor.capture());
         assertThat(taskCaptor.getValue().getStatus()).isEqualTo(ReviewTaskStatus.PENDING);
+        verify(streamBridge).send(eq("reviewTask-out-0"), any(ReviewTaskMessage.class));
+    }
+
+    @Test
+    void shouldMarkFailedAndThrowWhenPublishReturnsFalse() {
+        when(streamBridge.send(eq("reviewTask-out-0"), any(ReviewTaskMessage.class))).thenReturn(false);
+
+        assertThatThrownBy(() -> reviewService.runAsyncReview(sampleRequest(ReviewMode.ASYNC)))
+                .isInstanceOf(AsyncDispatchException.class)
+                .hasMessageContaining("taskId=");
+
+        ArgumentCaptor<ReviewTask> taskCaptor = ArgumentCaptor.forClass(ReviewTask.class);
+        verify(reviewTaskRepository, atLeast(2)).save(taskCaptor.capture());
+        assertThat(taskCaptor.getAllValues().get(taskCaptor.getAllValues().size() - 1).getStatus())
+                .isEqualTo(ReviewTaskStatus.FAILED);
+
+        ArgumentCaptor<ReviewResult> resultCaptor = ArgumentCaptor.forClass(ReviewResult.class);
+        verify(reviewResultRepository).save(resultCaptor.capture());
+        assertThat(resultCaptor.getValue().getErrorCode()).isEqualTo("MQ_PUBLISH_FAILED");
+    }
+
+    @Test
+    void shouldMarkFailedAndThrowWhenPublishThrows() {
+        when(streamBridge.send(eq("reviewTask-out-0"), any(ReviewTaskMessage.class)))
+                .thenThrow(new RuntimeException("rabbit down"));
+
+        assertThatThrownBy(() -> reviewService.runAsyncReview(sampleRequest(ReviewMode.ASYNC)))
+                .isInstanceOf(AsyncDispatchException.class)
+                .hasMessageContaining("rabbit down");
+
+        ArgumentCaptor<ReviewTask> taskCaptor = ArgumentCaptor.forClass(ReviewTask.class);
+        verify(reviewTaskRepository, atLeast(2)).save(taskCaptor.capture());
+        assertThat(taskCaptor.getAllValues().get(taskCaptor.getAllValues().size() - 1).getStatus())
+                .isEqualTo(ReviewTaskStatus.FAILED);
     }
 
     @Test
