@@ -41,6 +41,7 @@ class HealthComponent(BaseModel):
 
 
 class HealthStatus(BaseModel):
+    overall: str
     mysql: HealthComponent
     redis: HealthComponent
     kafka: HealthComponent

@@ -83,8 +83,16 @@ MQ_BACKEND=kafka docker compose -f docker-compose.yml up --build
 MQ_BACKEND=rabbitmq docker compose -f docker-compose.yml up --build
 ```
 
+## 健康检查语义（P0-3）
+- `GET /ai/health` 执行真实依赖探测：`mysql/redis/kafka/rabbitmq/minio/vector/llm`
+- 返回体包含 `overall` 与各组件状态：`UP | DOWN | SKIPPED`
+- 任一必检依赖失败时返回 `503`
+- 当 `MQ_BACKEND=inmemory` 时，`kafka` 与 `rabbitmq` 返回 `SKIPPED`，不影响 `overall`
+
 ## 推荐测试命令
 ```bash
+uv run pytest tests/app/test_health_route.py -q
+uv run pytest tests/app -q
 uv run pytest tests/repositories/test_sql_repositories.py tests/services/test_stage_c_result_storage.py tests/tools/test_incident_search_pgvector.py -q
 uv run pytest tests/mq/test_bus.py tests/mq/test_producer.py tests/mq/test_consumer.py -q
 uv run pytest tests/telemetry/test_logging_hook.py -q
