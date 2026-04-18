@@ -7,15 +7,19 @@ import com.acme.review.dto.ReviewAsyncResponse;
 import com.acme.review.dto.ReviewCallbackRequest;
 import com.acme.review.dto.ReviewSyncRequest;
 import com.acme.review.dto.ReviewSyncResponse;
+import com.acme.review.dto.ReviewTaskMessage;
 import com.acme.review.dto.TaskDetailResponse;
 import com.acme.review.entity.ReviewResult;
 import com.acme.review.entity.ReviewTask;
 import com.acme.review.entity.ReviewTaskStatus;
+import com.acme.review.exception.AsyncDispatchException;
 import com.acme.review.exception.PythonServiceException;
 import com.acme.review.repository.ReviewResultRepository;
 import com.acme.review.repository.ReviewTaskRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
+import org.springframework.cloud.stream.function.StreamBridge;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
 import org.springframework.web.reactive.function.client.ClientResponse;
@@ -30,22 +34,27 @@ import java.util.UUID;
 public class ReviewService {
 
     private static final Logger log = LoggerFactory.getLogger(ReviewService.class);
+    private static final String TRACE_ID_KEY = "traceId";
+    private static final String ASYNC_OUTPUT_BINDING = "reviewTask-out-0";
 
     private final WebClient pythonWebClient;
     private final PythonClientProperties pythonClientProperties;
     private final ReviewTaskRepository reviewTaskRepository;
     private final ReviewResultRepository reviewResultRepository;
+    private final StreamBridge streamBridge;
 
     public ReviewService(
             WebClient pythonWebClient,
             PythonClientProperties pythonClientProperties,
             ReviewTaskRepository reviewTaskRepository,
-            ReviewResultRepository reviewResultRepository
+            ReviewResultRepository reviewResultRepository,
+            StreamBridge streamBridge
     ) {
         this.pythonWebClient = pythonWebClient;
         this.pythonClientProperties = pythonClientProperties;
         this.reviewTaskRepository = reviewTaskRepository;
         this.reviewResultRepository = reviewResultRepository;
+        this.streamBridge = streamBridge;
     }
 
     public ReviewSyncResponse runSyncReview(ReviewSyncRequest request) {
@@ -86,8 +95,28 @@ public class ReviewService {
     public ReviewAsyncResponse runAsyncReview(ReviewSyncRequest request) {
         ReviewTask task = ReviewTask.fromRequest(UUID.randomUUID().toString(), request);
         task.setStatus(ReviewTaskStatus.PENDING);
+        task.setTraceId(resolveTraceId());
         reviewTaskRepository.save(task);
-        return new ReviewAsyncResponse(task.getTaskId(), "QUEUED");
+
+        ReviewTaskMessage message = new ReviewTaskMessage(
+                task.getTaskId(),
+                task.getProjectId(),
+                task.getProjectName(),
+                task.getTraceId(),
+                task.getMode()
+        );
+
+        try {
+            boolean sent = streamBridge.send(ASYNC_OUTPUT_BINDING, message);
+            if (!sent) {
+                throw buildDispatchException(task, "StreamBridge returned false when sending review task", null);
+            }
+            return new ReviewAsyncResponse(task.getTaskId(), "QUEUED");
+        } catch (AsyncDispatchException ex) {
+            throw ex;
+        } catch (Exception ex) {
+            throw buildDispatchException(task, "Failed to publish review task to MQ", ex);
+        }
     }
 
     public Optional<TaskDetailResponse> handleCallback(ReviewCallbackRequest callbackRequest) {
@@ -191,5 +220,34 @@ public class ReviewService {
                 .flatMap(body -> Mono.error(new PythonServiceException(
                         "Python service responded with status " + response.statusCode() + ", body=" + body
                 )));
+    }
+
+    private AsyncDispatchException buildDispatchException(ReviewTask task, String reason, Throwable cause) {
+        task.setStatus(ReviewTaskStatus.FAILED);
+        reviewTaskRepository.save(task);
+
+        String reasonWithCause = reason;
+        if (cause != null && cause.getMessage() != null && !cause.getMessage().isBlank()) {
+            reasonWithCause = reason + ": " + cause.getMessage();
+        }
+
+        ReviewResult failedResult = new ReviewResult();
+        failedResult.setTask(task);
+        failedResult.setErrorCode("MQ_PUBLISH_FAILED");
+        failedResult.setErrorMessage(reasonWithCause + ", taskId=" + task.getTaskId());
+        reviewResultRepository.save(failedResult);
+
+        String message = reasonWithCause + ", taskId=" + task.getTaskId();
+        return cause == null
+                ? new AsyncDispatchException(task.getTaskId(), message)
+                : new AsyncDispatchException(task.getTaskId(), message, cause);
+    }
+
+    private String resolveTraceId() {
+        String traceId = MDC.get(TRACE_ID_KEY);
+        if (traceId == null || traceId.isBlank()) {
+            return UUID.randomUUID().toString();
+        }
+        return traceId;
     }
 }
