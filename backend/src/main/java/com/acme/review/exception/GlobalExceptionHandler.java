@@ -42,6 +42,19 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(HttpStatus.BAD_GATEWAY).body(error);
     }
 
+    @ExceptionHandler(AsyncDispatchException.class)
+    public ResponseEntity<ApiError> handleAsyncDispatchException(AsyncDispatchException ex, HttpServletRequest request) {
+        ApiError error = new ApiError(
+                Instant.now(),
+                HttpStatus.SERVICE_UNAVAILABLE.value(),
+                "MessageQueueUnavailable",
+                ex.getMessage(),
+                request.getRequestURI(),
+                extractTraceId(request)
+        );
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(error);
+    }
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ApiError> handleGenericException(Exception ex, HttpServletRequest request) {
         ApiError error = new ApiError(Instant.now(), HttpStatus.INTERNAL_SERVER_ERROR.value(), "InternalError", ex.getMessage(), request.getRequestURI(), extractTraceId(request));

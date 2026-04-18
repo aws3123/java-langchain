@@ -8,6 +8,7 @@ import com.acme.review.dto.ReviewAsyncResponse;
 import com.acme.review.dto.ReviewMode;
 import com.acme.review.dto.ReviewSyncRequest;
 import com.acme.review.dto.ReviewSyncResponse;
+import com.acme.review.exception.AsyncDispatchException;
 import com.acme.review.service.ReviewService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
@@ -25,8 +26,10 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import java.util.List;
 
+import static org.hamcrest.Matchers.containsString;
 import static org.mockito.ArgumentMatchers.any;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(controllers = ReviewController.class)
@@ -80,6 +83,23 @@ class ReviewControllerTest {
                         .content(objectMapper.writeValueAsString(request))
                 )
                 .andExpect(status().isAccepted());
+    }
+
+    @Test
+    void shouldReturnServiceUnavailableWhenAsyncDispatchFails() throws Exception {
+        request.setMode(ReviewMode.ASYNC);
+        Mockito.when(reviewService.runAsyncReview(any()))
+                .thenThrow(new AsyncDispatchException("task-err-1", "Failed to publish, taskId=task-err-1"));
+
+        mockMvc.perform(post("/api/review/async")
+                        .header("X-API-Key", "test-key")
+                        .header("X-Trace-Id", "trace-test-1")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.error").value("MessageQueueUnavailable"))
+                .andExpect(jsonPath("$.message").value(containsString("taskId=task-err-1")))
+                .andExpect(jsonPath("$.traceId").value("trace-test-1"));
     }
 
     @Test
