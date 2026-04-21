@@ -1,0 +1,41 @@
+server:
+  port: ${SERVER_PORT:8080}
+
+spring:
+  profiles:
+    active: ${SPRING_PROFILES_ACTIVE:dev}
+  application:
+    name: review-backend
+  cloud:
+    stream:
+      defaultBinder: ${MQ_BINDER:kafka}
+      bindings:
+        reviewTask-out-0:
+          destination: ${MQ_TOPIC:${REVIEW_TASK_TOPIC:ai.review.tasks}}
+          contentType: application/json
+
+security:
+  header-name: ${API_HEADER_NAME:X-API-Key}
+  api-key: ${API_KEY:dev-key}
+  callback-token: ${CALLBACK_TOKEN:dev-callback}
+
+python:
+  base-url: ${PYTHON_BASE_URL:http://localhost:8000}
+  sync-path: ${PYTHON_SYNC_PATH:/ai/review/sync}
+  timeout-ms: ${PYTHON_TIMEOUT_MS:2000}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: always
+      probes:
+        enabled: true
+      group:
+        liveness:
+          include: livenessState
+        readiness:
+          include: readinessState,python,redisPing,mq

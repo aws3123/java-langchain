@@ -23,7 +23,7 @@ public class PythonHealthIndicator implements HealthIndicator {
     public Health health() {
         try {
             pythonWebClient.get()
-                    .uri("/")
+                    .uri("/ai/health")
                     .retrieve()
                     .toBodilessEntity()
                     .block(Duration.ofMillis(Math.max(1000, pythonClientProperties.getTimeoutMs())));

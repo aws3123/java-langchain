@@ -45,6 +45,7 @@ MQ_BACKEND=rabbitmq uv run python mq/consumer.py --interval 1.0
 - 默认使用真实后端：MySQL（任务/结果/日志）、Redis（任务状态缓存）、MinIO（报告对象）、pgvector（事故检索）。
 - 如需回退本地模拟，可显式设置 `PERSISTENCE_BACKEND=inmemory`。
 - 向量检索默认 `VECTOR_BACKEND=pgvector`。
+- 语义检索使用 embedding：`EMBEDDING_MODEL`（默认 `text-embedding-3-small`）、`EMBEDDING_TIMEOUT_SECONDS`（默认 `10`）。
 
 ## Stage E 状态语义（异步闭环 + 人工复核）
 - `TaskStatus.SUCCEEDED`：流程完成，无需人工介入。

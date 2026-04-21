@@ -103,21 +103,46 @@ AI Code Review Sentinel 是一个面向企业级研发场景的智能代码审�
   - `DB_URL`、`DB_USERNAME`、`DB_PASSWORD`
   - `REDIS_HOST`、`REDIS_PORT`
   - `MQ_BINDER`（`kafka` 或 `rabbit`）
-  - `KAFKA_BROKERS` / `RABBITMQ_HOST`、`RABBITMQ_PORT`
+  - `MQ_BINDER`（`kafka` 或 `rabbit`）
+  - `KAFKA_BOOTSTRAP` / `RABBITMQ_HOST`、`RABBITMQ_PORT`
   - `PYTHON_BASE_URL`、`PYTHON_SYNC_PATH`
   - `API_KEY`、`CALLBACK_TOKEN`
 - 可观测性：
   - 请求链路自动注入并回传 `X-Trace-Id`
   - 错误响应体 `traceId` 与日志 MDC 对齐
-  - 健康检查入口：`GET /actuator/health`
+  - 健康检查入口：`GET /actuator/health`（overall，兼容既有部署探活）
+  - 存活探针：`GET /actuator/health/liveness`（仅表示进程存活）
+  - 就绪探针：`GET /actuator/health/readiness`（反映下游依赖就绪）
 
 ### Python AI 层
 - 在 `D:/Pro/.worktrees/python-ai/python` 目录可使用 Docker Compose 启动 Python 服务与依赖。
 - 阶段 C 默认真实数据后端（MySQL、Redis、MinIO、pgvector）；可通过 `PERSISTENCE_BACKEND=inmemory` 回退模拟实现。
 - 默认消息后端建议与真实链路一致（`MQ_BACKEND=kafka|rabbitmq`），也可切到 `inmemory` 做快速联调。
 
+### 前端（目录：`./frontend`）
+- 依赖安装：`pnpm install`
+- 开发环境：`pnpm dev`
+- 构建：`pnpm build`
+- 指定测试：`pnpm vitest run src/tests/submitForm.test.tsx`
+
+### 生产单机 Compose 部署（HTTP）
+- 复制生产环境变量模板：`cp deploy/.env.prod.example deploy/.env.prod`
+- 编辑 `deploy/.env.prod`，将所有 `replace-me` 占位符替换为真实值。
+- 安全约束：前端不再暴露 `VITE_API_KEY`，由 Nginx 在容器内注入后端鉴权头（`BACKEND_API_KEY <- API_KEY`）。
+- 启动命令：`docker compose --env-file deploy/.env.prod -f deploy/docker-compose.prod.yml up -d --build`
+- 检查命令：
+  - `docker compose --env-file deploy/.env.prod -f deploy/docker-compose.prod.yml ps`
+  - `curl http://<server-ip>/`
+  - `curl http://<server-ip>/actuator/health`
+  - `curl http://<server-ip>/actuator/health/liveness`
+  - `curl http://<server-ip>/actuator/health/readiness`
+
+> 网关路径规则：`/api/*` 转发业务接口，`/actuator/*` 转发健康与运维接口。
+
 ### 联调验收（Java + Python）
-- `GET /actuator/health`
+- `GET /actuator/health`（overall）
+- `GET /actuator/health/liveness`
+- `GET /actuator/health/readiness`
 - `POST /api/review/sync`
 - `POST /api/review/async`
 - `POST /api/internal/review/callback`

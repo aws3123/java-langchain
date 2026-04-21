@@ -1,0 +1,14 @@
+com\acme\review\controller\InternalCallbackControllerTest$SecurityTestConfig.class
+com\acme\review\controller\HandoffControllerTest.class
+com\acme\review\controller\ObservabilityControllerTest.class
+com\acme\review\controller\TaskControllerTest.class
+com\acme\review\controller\ReviewControllerTest.class
+com\acme\review\controller\TaskControllerTest$SecurityTestConfig.class
+com\acme\review\controller\ObservabilityControllerTest$SecurityTestConfig.class
+com\acme\review\controller\HealthEndpointTest.class
+com\acme\review\controller\HandoffControllerTest$SecurityTestConfig.class
+com\acme\review\service\ReviewServiceTest$StubExchangeFunction.class
+com\acme\review\controller\InternalCallbackControllerTest.class
+com\acme\review\repository\ReviewTaskRepositoryTest.class
+com\acme\review\controller\ReviewControllerTest$SecurityTestConfig.class
+com\acme\review\service\ReviewServiceTest.class

@@ -1,0 +1,250 @@
+services:
+  frontend-nginx:
+    build:
+      context: ..
+      dockerfile: frontend/Dockerfile
+      args:
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL}
+        VITE_API_KEY_HEADER: ${VITE_API_KEY_HEADER}
+        VITE_HTTP_TIMEOUT_MS: ${VITE_HTTP_TIMEOUT_MS}
+    container_name: frontend-nginx
+    environment:
+      BACKEND_API_KEY: ${API_KEY}
+    ports:
+      - "80:80"
+    depends_on:
+      review-backend:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - app-net
+
+  review-backend:
+    build:
+      context: ../backend
+      dockerfile: Dockerfile
+    container_name: review-backend
+    environment:
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE}
+      API_KEY: ${API_KEY}
+      CALLBACK_TOKEN: ${CALLBACK_TOKEN}
+      DB_URL: ${DB_URL}
+      DB_USERNAME: ${DB_USERNAME}
+      DB_PASSWORD: ${DB_PASSWORD}
+      REDIS_HOST: ${REDIS_HOST}
+      REDIS_PORT: ${REDIS_PORT}
+      MQ_BINDER: ${MQ_BINDER}
+      RABBITMQ_HOST: ${RABBITMQ_HOST}
+      RABBITMQ_PORT: ${RABBITMQ_PORT}
+      PYTHON_BASE_URL: ${PYTHON_BASE_URL}
+      PYTHON_SYNC_PATH: ${PYTHON_SYNC_PATH}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8080/actuator/health >/dev/null || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      python-ai:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - app-net
+
+  python-ai:
+    build:
+      context: ../.worktrees/python-ai/python
+      dockerfile: Dockerfile
+    container_name: python-ai
+    environment:
+      APP_ENV: ${APP_ENV}
+      APP_HOST: ${APP_HOST}
+      APP_PORT: ${APP_PORT}
+      PERSISTENCE_BACKEND: ${PERSISTENCE_BACKEND}
+      MQ_BACKEND: ${MQ_BACKEND}
+      MYSQL_URL: ${MYSQL_URL}
+      REDIS_URL: ${REDIS_URL}
+      RABBITMQ_URL: ${RABBITMQ_URL}
+      MQ_TOPIC: ${MQ_TOPIC}
+      MQ_QUEUE_NAME: ${MQ_QUEUE_NAME}
+      MQ_EXCHANGE: ${MQ_EXCHANGE}
+      MQ_CONSUMER_GROUP: ${MQ_CONSUMER_GROUP}
+      MINIO_ENDPOINT: ${MINIO_ENDPOINT}
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY}
+      MINIO_BUCKET: ${MINIO_BUCKET}
+      VECTOR_DB_URL: ${VECTOR_DB_URL}
+      VECTOR_BACKEND: ${VECTOR_BACKEND}
+      PGVECTOR_TABLE: ${PGVECTOR_TABLE}
+      PGVECTOR_TOP_K: ${PGVECTOR_TOP_K}
+      LLM_API_BASE: ${LLM_API_BASE}
+      LLM_API_KEY: ${LLM_API_KEY}
+      TELEMETRY_BACKEND: ${TELEMETRY_BACKEND}
+    command: ["uv", "run", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; urllib.request.urlopen('http://127.0.0.1:8000/ai/health', timeout=3); sys.exit(0)"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+      vector-db:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - app-net
+
+  python-consumer:
+    build:
+      context: ../.worktrees/python-ai/python
+      dockerfile: Dockerfile
+    container_name: python-consumer
+    environment:
+      APP_ENV: ${APP_ENV}
+      PERSISTENCE_BACKEND: ${PERSISTENCE_BACKEND}
+      MQ_BACKEND: ${MQ_BACKEND}
+      MYSQL_URL: ${MYSQL_URL}
+      REDIS_URL: ${REDIS_URL}
+      RABBITMQ_URL: ${RABBITMQ_URL}
+      MQ_TOPIC: ${MQ_TOPIC}
+      MQ_QUEUE_NAME: ${MQ_QUEUE_NAME}
+      MQ_EXCHANGE: ${MQ_EXCHANGE}
+      MQ_CONSUMER_GROUP: ${MQ_CONSUMER_GROUP}
+      MINIO_ENDPOINT: ${MINIO_ENDPOINT}
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY}
+      MINIO_BUCKET: ${MINIO_BUCKET}
+      VECTOR_DB_URL: ${VECTOR_DB_URL}
+      VECTOR_BACKEND: ${VECTOR_BACKEND}
+      PGVECTOR_TABLE: ${PGVECTOR_TABLE}
+      PGVECTOR_TOP_K: ${PGVECTOR_TOP_K}
+      LLM_API_BASE: ${LLM_API_BASE}
+      LLM_API_KEY: ${LLM_API_KEY}
+      TELEMETRY_BACKEND: ${TELEMETRY_BACKEND}
+    command: ["python", "mq/consumer.py", "--interval", "1.0"]
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      python-ai:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - app-net
+
+  mysql:
+    image: mysql:8.4
+    container_name: mysql
+    environment:
+      MYSQL_DATABASE: ${MYSQL_DATABASE}
+      MYSQL_USER: ${MYSQL_USER}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+    restart: unless-stopped
+    networks:
+      - app-net
+
+  redis:
+    image: redis:7-alpine
+    container_name: redis
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+    networks:
+      - app-net
+
+  rabbitmq:
+    image: rabbitmq:3.13-management
+    container_name: rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS}
+    ports:
+      - "15672:15672"
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+    networks:
+      - app-net
+
+  minio:
+    image: minio/minio:latest
+    container_name: minio
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+    ports:
+      - "9001:9001"
+    volumes:
+      - minio_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:9000/minio/health/live >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+    networks:
+      - app-net
+
+  vector-db:
+    image: pgvector/pgvector:pg16
+    container_name: vector-db
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - vector_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+    networks:
+      - app-net
+
+networks:
+  app-net:
+    driver: bridge
+
+volumes:
+  mysql_data:
+  redis_data:
+  rabbitmq_data:
+  minio_data:
+  vector_data:

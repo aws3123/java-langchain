@@ -35,16 +35,16 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - 此处保持高层顺序，具体接口由后续 Spec 细化。
 
 ## 常用命令附录（待组件落地时同步更新）
-> 所有命令需在对应目录执行；如目录尚未创建，请先更新 README/CLAUDE.md 再落地代码。
+> 优先使用与 README 一致的仓库根目录命令写法；如目录尚未创建，请先更新 README/CLAUDE.md 再落地代码。
 
-### Java 后端（目录：`./backend`）
-- 安装依赖：`mvn clean install -DskipTests`
-- 启动服务（dev，默认）：`mvn spring-boot:run`
-- 启动服务（prod）：`mvn spring-boot:run -Dspring-boot.run.profiles=prod`
-- 全量测试：`mvn test`
-- 定向测试（Batch2/3）：`mvn -Dtest=ReviewServiceTest,ReviewControllerTest,TaskControllerTest,InternalCallbackControllerTest,HandoffControllerTest test`
-- 健康检查：`curl http://localhost:8080/actuator/health`
-- 单测示例：`mvn -Dtest=ReviewTaskRepositoryTest test`
+### Java 后端（推荐在仓库根目录执行）
+- 安装依赖：`mvn -f backend/pom.xml clean install -DskipTests`
+- 启动服务（dev，默认）：`mvn -f backend/pom.xml spring-boot:run`
+- 启动服务（prod）：`mvn -f backend/pom.xml spring-boot:run -Dspring-boot.run.profiles=prod`
+- 全量测试：`mvn -f backend/pom.xml test`
+- 定向测试（Batch2/3）：`mvn -f backend/pom.xml -Dtest=ReviewServiceTest,ReviewControllerTest,TaskControllerTest,InternalCallbackControllerTest,HandoffControllerTest test`
+- 健康检查（建议顺序）：`curl http://localhost:8080/actuator/health/liveness` -> `curl http://localhost:8080/actuator/health/readiness` -> `curl http://localhost:8080/actuator/health`
+- 单测示例：`mvn -f backend/pom.xml -Dtest=ReviewTaskRepositoryTest test`
 - Java Batch 3 配置文件：`application.yml`（common）+ `application-dev.yml` + `application-prod.yml`
 - Java Batch 3 关键环境变量（prod）：`DB_URL`、`DB_USERNAME`、`DB_PASSWORD`、`REDIS_HOST`、`MQ_BINDER`、`PYTHON_BASE_URL`、`API_KEY`、`CALLBACK_TOKEN`
 
@@ -63,7 +63,15 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - 依赖安装：`pnpm install`
 - 开发环境：`pnpm dev`
 - 构建：`pnpm build`
-- 指定测试：`pnpm vitest run src/components/ReviewResultCard.test.tsx`
+- 指定测试：`pnpm vitest run src/tests/submitForm.test.tsx`
+
+### 生产部署（目录：`./deploy`）
+- 复制模板：`cp deploy/.env.prod.example deploy/.env.prod`（复制后编辑 `deploy/.env.prod`，将 `replace-me` 替换为真实值）
+- 安全约束：前端不再暴露 `VITE_API_KEY`，由 Nginx 在容器内注入后端鉴权头（`BACKEND_API_KEY <- API_KEY`）。
+- 启动：`docker compose --env-file deploy/.env.prod -f deploy/docker-compose.prod.yml up -d --build`
+- 查看状态：`docker compose --env-file deploy/.env.prod -f deploy/docker-compose.prod.yml ps`
+- 健康检查：`curl http://<server-ip>/`、`curl http://<server-ip>/actuator/health/liveness`、`curl http://<server-ip>/actuator/health/readiness`、`curl http://<server-ip>/actuator/health`
+- 停止并保留数据（down）：`docker compose --env-file deploy/.env.prod -f deploy/docker-compose.prod.yml down`
 
 ### 其他基础设施（待落地后补充）
 - 数据迁移脚本、LangGraph 调试、MQ 模拟等命令需在实现时同步更新 README/CLAUDE.md。

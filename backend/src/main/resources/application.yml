@@ -11,7 +11,7 @@ spring:
       defaultBinder: ${MQ_BINDER:kafka}
       bindings:
         reviewTask-out-0:
-          destination: ${REVIEW_TASK_TOPIC:review-tasks}
+          destination: ${MQ_TOPIC:${REVIEW_TASK_TOPIC:ai.review.tasks}}
           contentType: application/json
 
 security:
@@ -32,3 +32,10 @@ management:
   endpoint:
     health:
       show-details: always
+      probes:
+        enabled: true
+      group:
+        liveness:
+          include: livenessState
+        readiness:
+          include: readinessState,python,redisPing,mq
